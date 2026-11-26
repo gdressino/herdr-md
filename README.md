@@ -54,8 +54,8 @@ diagram, about 400 MB with Mermaid's tooling) and, for Mermaid only, an
 installed Chrome, Chromium, Brave or Edge (none is downloaded; set
 `CHROME_PATH` if yours is elsewhere). Without them everything else works and
 figures show their source. Videos need `ffmpeg` (Homebrew's is found).
-Built and tested on macOS; image sizing (`sips`) and
-copy (`pbcopy`) are macOS tools.
+Runs on macOS and Linux. Image sizing uses `sips` on macOS and `file` elsewhere; copy
+uses the app's own clipboard.
 
 **Remote machines:** a viewer in a space on another machine (`hc machine`) reads that
 machine's files: the tab it opened from names the machine (a badge in the header), or
@@ -64,7 +64,7 @@ on that machine where Herdr is the window showing it. Herdr can't watch a remote
 folder, so the viewer polls every 1.5 s. Images and videos are copied over (images up
 to 20 MB, videos up to 32 MB) into `.cache/`.
 
-**What it runs:** `node`/`npm` (renderers), `ffmpeg`/`ffprobe` (video frames), `cp`, `mkdir`, `sips`, `pbcopy`. It
+**What it runs:** `node`/`npm` (renderers), `ffmpeg`/`ffprobe` (video frames), `cp`, `mkdir`, `stat`, `sips` (macOS) or `file`, and `open` (macOS) or `xdg-open`/`dbus-send` (Linux). It
 reads the file you open and the images it links, writes only inside its own
 folder (`.cache/`) and `~/.cache/herdr-md/` (highlights and your selection),
 and fetches nothing from the network except that one-time `npm install`.
@@ -76,7 +76,7 @@ as JPEG frames cached in `.cache/v/`, extracted on first play (only a poster
 frame on open). Only real MP4/QuickTime or WebM files are decoded: ffmpeg runs
 with the file protocol only and the container forced, so a playlist named
 `.mp4` is refused. Enter plays it, `O` hands the file to
-QuickTime Player. See [`demo/media.md`](demo/media.md).
+QuickTime Player (macOS) or the default video player (`xdg-open`). See [`demo/media.md`](demo/media.md).
 
 Try it on the bundled tour: `mdh open demo/tour.md`.
 
@@ -212,13 +212,13 @@ heading, list item, table row, code block). For Claude Code there's a ready skil
 | `]` `[` · `c` | next / previous changed block · clear the change marks |
 | `o` | outline (`j`/`k`, `Enter`, `Esc`) |
 | `ctrl-p` | find a markdown file: type to fuzzy-filter, `ctrl-n` `ctrl-p` (or `ctrl-j` `ctrl-k`, arrows) move, `Enter` opens here (`Backspace` comes back), `ctrl-v` opens a split, `ctrl-d` `ctrl-u` scroll the preview, `ctrl-f` switches files ⇄ folders (`Enter` on a folder moves into it), `ctrl-g` or `Backspace` on an empty prompt goes up a folder, `Esc` closes. Lists the git work tree's `.md`/`.markdown` files (tracked and untracked, not ignored), else the folder 4 levels deep; at most 5000; recently opened first. Layout and listing are set in [`picker.json`](#set-up-the-picker) |
-| `Backspace` | back after following a link (web links open in your browser; local non-markdown files are only shown in Finder, never launched) |
+| `Backspace` | back after following a link (web links open in your browser; local non-markdown files are only shown in Finder or the file manager, never launched) |
 | `zz` · `za` `zc` `zo` · `zM` `zR` | center · toggle/close/open fold · fold/unfold all |
 | `V` then `j`/`k` | select blocks |
 | `y` | copy the selection's markdown source (table rows bring their header along) |
 | `p` | pin the selection for the agent (`mdh sel` reads it) |
 | `Enter` | fold the heading, follow the first link in the block, zoom a diagram or image, or play/pause a video |
-| `O` | open the video under the cursor in QuickTime Player |
+| `O` | open the video under the cursor in QuickTime Player (macOS) or the default video player |
 | in a zoomed figure: `h` `j` `k` `l` or drag or scroll · `+` `-` or ctrl-scroll · `0` · `Esc` | pan · zoom (about the pointer) · fit · close |
 | `/` then `Enter` / `Shift-Enter`, `n` `N` | search; next / previous match (or highlight) |
 | `#` | line numbers: absolute → relative (vim hybrid: the cursor shows its line, the rest how many `j`/`k` away) → off; remembered for every viewer |

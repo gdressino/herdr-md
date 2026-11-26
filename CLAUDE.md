@@ -21,8 +21,10 @@ Herdr's own docs are the truth: `~/.config/herdr-app/AGENTS.md`, `gpui-kit.d.ts`
 - No programmatic scroll for plain divs: the viewer is its own viewport (`top(-offset)` + `transition("top")`).
 - `"focus"` from `nextCommand()` also fires when a popup over the pane closes: re-take the keyboard only if `panes()` still shows this mod focused ~60ms later.
 - Don't name a View method `render` for anything else; don't store derived data in a marked token's `text`.
-- `pbcopy` needs `LANG=en_US.UTF-8` or non-ASCII is mangled.
-- Links come from untrusted docs: only http(s)/mailto go to `open`; local files are `open -R`.
+- Copy goes through `cx.write_to_clipboard` (no `pbcopy`), so it works off macOS and keeps non-ASCII.
+- macOS vs Linux is `window().platform`: `sips`/`open`/`open -R` there, `file`/`xdg-open`/D-Bus `FileManager1.ShowItems` elsewhere.
+- `stat` runs under `LC_ALL=C`: a decimal-comma locale (es_ES) prints mtimes as `1795475741,254083130`.
+- Links come from untrusted docs: only http(s)/mailto go to `open`/`xdg-open`; local files are only revealed (`open -R` / `ShowItems`), never launched.
 - theGrid's `bfd` hotkey daemon swallows `cmd-h`/`cmd-l` system-wide unless `bfd.yaml` has an `apps: Herdr:` override.
 - `thegrid input click|drag|move` read a negative coordinate (a display above the main one) as a flag: put `--` before the numbers. A Herdr started from the CLI is invisible to theGrid; start an isolated one as an app: `open -n -a Herdr --env HERDR_APP_HOME=…`.
 - A long-running main window can exhaust its shared mod JS runtime: every mod, built-ins too, then shows "did not load: Null\"null\"" until Herdr restarts. Bound anything that grows with file size (marked.lexer is superlinear in QuickJS); verify in an isolated Herdr (HERDR_APP_HOME=~/.cache/hdt-md; `~/.cache/hdt` is herdr-draw's), not by reloading.

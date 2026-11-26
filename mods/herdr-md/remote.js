@@ -20,7 +20,8 @@ export function machineCandidates({ explicit, focusedTab, spaces, panes, mod }) 
 
 // stat's "mtime:size" with sub-second mtime, GNU first: BSD stat has no -c (prints usage, exits 1),
 // but GNU's -f means "filesystem" and would print junk, so it must not run there. Paths arrive as "$@".
-export const STAT_SH = 'for f in "$@"; do stat -c %.9Y:%s "$f" 2>/dev/null || stat -f %Fm:%z "$f" 2>/dev/null || echo -; done';
+// LC_ALL=C: under a locale with a decimal comma (es_ES) GNU prints 1795475741,254083130, which parseStats refuses.
+export const STAT_SH = 'export LC_ALL=C; for f in "$@"; do stat -c %.9Y:%s "$f" 2>/dev/null || stat -f %Fm:%z "$f" 2>/dev/null || echo -; done';
 
 // One stat line per path -> [sig | null].
 export const parseStats = out => out.trim().split("\n").map(l => (/^\d+(\.\d+)?:\d+$/.test(l.trim()) ? l.trim() : null));

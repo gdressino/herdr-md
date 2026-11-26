@@ -15,7 +15,7 @@
 // videos are copied here (base64 over exec) because the app only draws local files.
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, InputState, Input } from "gpui-base";
-import { props, readTextFile, watchFolder, exec, theme, settings, home, appHome, nextCommand, panes, spaces, focused, run, shared } from "herdr";
+import { props, readTextFile, watchFolder, exec, theme, settings, home, appHome, nextCommand, panes, spaces, focused, run, shared, window as appWindow } from "herdr";
 import { marked, splitChunks, capSource, refDefs, lexChunk, blocks, LEX_MAX } from "./lex.js";
 import { inlineMath, splitInline, texToUnicode } from "./tex.js";
 import { hash as bhash, diffBlocks, slug, labelOf, inlineRoles, footnoteBackId, alertOf, ALERTS, nextNumberMode, ordinals, gutterLabel, nextLook, nextMotion, parseCursorPref, cursorParts, LOOK_NAMES } from "./doc.js";
@@ -54,7 +54,7 @@ const HELP = [[
     ["ctrl-v", "open in a split to the right"], ["ctrl-d ctrl-u", "scroll the preview"], ["Esc", "close"],
     ["cmd-shift-o", "anywhere in Herdr: a new viewer, picker open (keys.json)"]]],
 ], [
-  ["READ", [["ctrl-p", "find a markdown file, with preview (ctrl-f: folders, ctrl-g: up a folder)"], ["o", "outline"], ["Enter", "fold a heading, follow a link, zoom a figure, play a video"], ["O", "open a video in QuickTime"], ["Backspace", "back after a link"],
+  ["READ", [["ctrl-p", "find a markdown file, with preview (ctrl-f: folders, ctrl-g: up a folder)"], ["o", "outline"], ["Enter", "fold a heading, follow a link, zoom a figure, play a video"], ["O", "open a video in its player (QuickTime on macOS)"], ["Backspace", "back after a link"],
     ["za zc zo", "toggle / close / open fold"], ["zM zR", "fold / unfold all"], ["] [", "next / previous change"], ["c", "clear change marks"],
     ["/", "search"], ["n N", "next / previous match or note"], ["#", "line numbers: absolute, relative, off (remembered)"],
     ["C", "cursor look: highlight, number badge, lift"], ["B", "cursor motion: blink (default), steady, pulse, grow"]]],
@@ -151,6 +151,29 @@ const isComment = tok => tok.type === "html" && /^\s*(<!--[\s\S]*?-->\s*)+$/.tes
 const solid = tokens => (tokens ?? []).map(t => t.type === "codespan" ? t.raw.replace(/^`+ ?| ?`+$/g, "").replace(/\s/g, "_")
   : t.tokens ? solid(t.tokens) : t.text ?? t.raw ?? "").join("");
 const squash = s => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+// Off macOS there is no sips, pbcopy, Finder or QuickTime: file(1), the app's own
+// clipboard, the freedesktop file manager and xdg-open stand in.
+const MAC = () => appWindow()?.platform === "macos";
+const FILES = () => MAC() ? "Finder" : "the file manager";
+const PLAYER = () => MAC() ? "QuickTime" : "the video player";
+// An image's pixel size: sips on macOS, else file(1)'s description (PNG, JPEG, GIF,
+// WebP, BMP); null when neither says (SVG, TIFF). file prints a JPEG's density and a
+// bitmap's resolution in the same WxH form, so those go first, with EXIF blocks and
+// quoted comments (which can hold anything).
+async function imageSize(abs) {
+  if (MAC()) {
+    const s = await exec("sips", ["-g", "pixelWidth", "-g", "pixelHeight", abs]).catch(() => null);
+    const mw = s?.stdout.match(/pixelWidth: (\d+)/), mh = s?.stdout.match(/pixelHeight: (\d+)/);
+    if (mw && mh) return { w: +mw[1], h: +mh[1] };
+  }
+  const f = await exec("file", ["-b", "--", abs]).catch(() => null);
+  const d = (f?.stdout ?? "").replace(/\[[^\]]*\]|"[^"]*"/g, "").replace(/(density|resolution) \d+ ?x ?\d+/g, "");
+  const m = /(?<![\d-])(\d+) ?x ?-?(\d+)(?!\d)/.exec(d);
+  return m && +m[1] > 0 && +m[2] > 0 ? { w: +m[1], h: +m[2] } : null;
+}
+// A local path as a file:// URI, each segment percent-encoded (dbus-send splits arrays on commas).
+const fileUri = p => "file://" + p.split("/").map(encodeURIComponent).join("/");
 
 export default class Md extends View {
   init(_props, cx) {
@@ -474,13 +497,19 @@ export default class Md extends View {
     // Links come from untrusted documents: never hand `open` anything it could
     // run. Web and mail links go to the browser or mail app; local non-markdown
     // files are only revealed in Finder; other schemes are refused.
-    if (/^(https?|mailto):/i.test(url)) { exec("open", [url]); return; }
+    if (/^(https?|mailto):/i.test(url)) { exec(MAC() ? "open" : "xdg-open", [url]).catch(() => {}); return; }
     if (/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith("file:")) { this.flash = `not opening ${url.split(":")[0]}: links`; return cx.notify(); }
     const [path, frag = null] = url.replace(/^file:\/\//, "").split("#");
     const abs = path.startsWith("/") ? path : `${dirname(this.file)}/${decodeURIComponent(path)}`.replace(/\/\.\//g, "/");
     if (/\.(md|markdown|mdx)$/i.test(abs)) this.navigate(abs, frag, cx, true);
-    else if (this.on) { this.flash = `${abs.split("/").pop()} is on ${this.on}: can't show it in Finder`; cx.notify(); }
-    else { exec("open", ["-R", abs]); this.flash = "shown in Finder"; cx.notify(); }
+    else if (this.on) { this.flash = `${abs.split("/").pop()} is on ${this.on}: can't show it in ${FILES()}`; cx.notify(); }
+    else if (MAC()) { exec("open", ["-R", abs]); this.flash = "shown in Finder"; cx.notify(); }
+    // The freedesktop file manager's ShowItems selects the file in its folder and launches nothing.
+    else {
+      exec("dbus-send", ["--session", "--type=method_call", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1",
+        "org.freedesktop.FileManager1.ShowItems", `array:string:${fileUri(abs)}`, "string:"]).catch(() => {});
+      this.flash = "shown in the file manager"; cx.notify();
+    }
   }
 
   navigate(file, frag, cx, push) {
@@ -716,10 +745,7 @@ export default class Md extends View {
         abs = local;
       } else ok = (await exec("cp", ["-p", abs, local])).code === 0;
       if (!ok) { this.images[href] = { missing: true }; continue; }
-      let w = 800, h = 450;
-      const s = await exec("sips", ["-g", "pixelWidth", "-g", "pixelHeight", abs]);
-      const mw = s.stdout.match(/pixelWidth: (\d+)/), mh = s.stdout.match(/pixelHeight: (\d+)/);
-      if (mw && mh) { w = +mw[1]; h = +mh[1]; }
+      const { w, h } = await imageSize(abs) ?? { w: 800, h: 450 };
       this.images[href] = { path: `${CACHE}/${name}`, w, h };
     }
   }
@@ -757,9 +783,9 @@ export default class Md extends View {
         v.abs = local;
       } else {
         v.abs = src;
-        const st = await exec("stat", ["-f", "%m:%z", v.abs]);
-        if (st.code !== 0) { v.missing = true; continue; }
-        sig = st.stdout.trim();
+        // GNU stat first, then BSD's (remote.js STAT_SH): on Linux `stat -f` means "file system".
+        [sig] = await this.stats([v.abs]);
+        if (!sig) { v.missing = true; continue; }
       }
       const key = fnv(v.abs + sig), dir = `${CACHE}/v/${key}`;
       if (v.dir === dir && v.meta) continue;
@@ -776,11 +802,22 @@ export default class Md extends View {
         meta = { n: 0, w: probe.w, h: probe.h, dur: probe.dur, fmt: probe.fmt };
       }
       v.meta = meta;
-      const props = this.videoProps(v);
-      if (v.entity) v.entity.set_props(props); else v.entity = cx.new(Video, props);
+      // A new clip's view is made by its placeholder once drawn (makeVideo).
+      if (v.entity) v.entity.set_props(this.videoProps(v));
       this.applyVideo(cx);
       cx.notify();
     }
+  }
+
+  // Not made here in the task: a task resumed after an await runs in whichever
+  // host call is current (an AsyncContext names none), which can be another
+  // view's, and an entity made there can be released before this view mounts it
+  // ("this Entity has been released and can no longer be mounted"). The
+  // placeholder's on_size_change is always this view's own call.
+  makeVideo(v, cx) {
+    if (v.entity || !v.meta) return;
+    v.entity = cx.new(Video, this.videoProps(v));
+    this.applyVideo(cx); cx.notify();
   }
 
   // ffprobe a local file: { fmt, w, h, dur } for an allowed container, else { error }.
@@ -827,11 +864,12 @@ export default class Md extends View {
 
   applyVideo(cx) {
     const c = this.pendingVideo; if (!c) return;
+    const b = this.blocks.findIndex(x => this.blockVideo(x) === (c.n ?? 0));
     if (this.videoCmd(c.n ?? 0, c.state, c.t, cx)) {
       this.pendingVideo = null;
-      const b = this.blocks.findIndex(x => this.blockVideo(x) === (c.n ?? 0));
       if (b >= 0 && !this.onScreen(b)) { this.cursor = b; this.aimAt(b); }
-    }
+    // A clip far off screen has no view until its placeholder is drawn: go there, and it runs then.
+    } else if (b >= 0 && this.videos[this.videoList?.[c.n ?? 0]]?.meta && !this.onScreen(b)) { this.cursor = b; this.aimAt(b); }
   }
 
   // Send a play/pause/seek command to video n (0-based, document order).
@@ -867,12 +905,16 @@ export default class Md extends View {
   videoBlock(tok, t) {
     const v = this.videos[tok.href];
     const note = v?.remote ? "remote video not fetched" : v?.note ? v.note : v?.missing ? "not found" : v?.error ? `couldn't prepare: ${v.error}` : "preparing frames…";
-    if (!v?.entity || !v.meta) return div().my(6).px(12).py(8).rounded(6).bg(t.surface).text_color(v?.error ? t.blocked : t.dim).text_size(13)
-      .child(`▶  ${tok.text || tok.href} · ${note}`);
     const n = this.videoList.indexOf(tok.href);
+    if (!v?.entity || !v.meta) {
+      const box = div().my(6).px(12).py(8).rounded(6).bg(t.surface).text_color(v?.error ? t.blocked : t.dim).text_size(13)
+        .child(`▶  ${tok.text || tok.href} · ${note}`);
+      // Ready: its first layout makes the clip's view, from this view's own call.
+      return v?.meta && !v.error ? box.id(`video-wait-${n}`).on_size_change((_s, cx) => this.makeVideo(v, cx)) : box;
+    }
     return v_flex().my(8).gap(6).items_center()
       .child(div().id(`video-${n}`).cursor_pointer().on_click((_e, cx) => this.videoCmd(n, "toggle", undefined, cx)).child(v.entity))
-      .child(div().text_size(13).text_color(t.dim).italic().child(`${tok.text ? tok.text + " · " : ""}Enter plays · O opens in QuickTime`));
+      .child(div().text_size(13).text_color(t.dim).italic().child(`${tok.text ? tok.text + " · " : ""}Enter plays · O opens in ${PLAYER()}`));
   }
 
   figKey(tok) {
@@ -1128,7 +1170,7 @@ export default class Md extends View {
           .child(h_flex().h(28).px(12).items_center().justify_between().border_b(1).border_color(t.border).text_size(12).text_color(t.dim)
             .child(div().child(tok.lang || "text"))
             .child(div().id(`${id}-copy`).px(8).rounded(4).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
-              .on_click(() => exec("sh", ["-c", 'printf %s "$1" | LANG=en_US.UTF-8 pbcopy', "copy", tok.text])).child("copy")))
+              .on_click((_e, cx) => cx.write_to_clipboard(tok.text)).child("copy")))
           .child(div().h(Math.min(lines, 40) * 20 + 4).child(Editor.new(tok.state).size_full()));
       }
       case "blockquote": {
@@ -1327,7 +1369,11 @@ export default class Md extends View {
     cx.spawn(async cx => {
       const probe = await this.probeVideo(v.abs);
       if (probe.error) { v.error = probe.error; this.flash = `O: couldn't prepare: ${probe.error}`; return cx.notify(); }
-      exec("open", ["-a", "QuickTime Player", v.abs]); this.flash = "opened in QuickTime Player"; cx.notify();
+      // Elsewhere xdg-open picks the handler by MIME type, which for a clip that passed
+      // the container check (and has a video extension) is the video player.
+      if (MAC()) { exec("open", ["-a", "QuickTime Player", v.abs]); this.flash = "opened in QuickTime Player"; }
+      else { exec("xdg-open", [v.abs]).catch(() => {}); this.flash = "opened in the video player"; }
+      cx.notify();
     });
   }
 
@@ -1911,7 +1957,7 @@ export default class Md extends View {
     exec("sh", ["-c", 'mkdir -p "$1" && printf %s "$2" > "$1/.cursor.$$" && mv -f "$1/.cursor.$$" "$1/cursor.json"', "cursor", NOTES(), JSON.stringify({ look: this.look, motion: this.cmotion, numbers: this.numbers })]);
   }
 
-  yank() { const { text } = this.selection(); exec("sh", ["-c", 'printf %s "$1" | LANG=en_US.UTF-8 pbcopy', "yank", text]); this.flash = "copied"; }
+  yank(cx) { const { text } = this.selection(); cx.write_to_clipboard(text); this.flash = "copied"; }
 
   // Pin the selection for Claude: `mdh sel` prints it.
   share() {
@@ -1996,7 +2042,7 @@ export default class Md extends View {
       case "backspace": return this.back(cx);
       case "g": case "z": this.pending = k; return;
       case "V": case "v": this.anchor = this.anchor === null ? this.cursor : null; return cx.notify();
-      case "y": this.yank(); this.anchor = null; return cx.notify();
+      case "y": this.yank(cx); this.anchor = null; return cx.notify();
       case "p": this.share(); this.anchor = null; return cx.notify();
       case "enter": return this.activate(cx);
       case "escape":
