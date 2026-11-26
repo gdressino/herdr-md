@@ -34,9 +34,18 @@ const isMath = tok => tok.type === "math" || (tok.type === "code" && /^(math|lat
 
 // Body text in the person's terminal font (BerkeleyMono), falling back to Geist.
 const BODY = () => settings().font_family || "Geist";
-const SIZE = { body: 15, h1: 34, h2: 26, h3: 21, h4: 18, h5: 16, h6: 15 };
-// MathJax lays math out in ex, at half an em: this sets display math to the body text size.
-const MATH_EX = SIZE.body / 2;
+// Text sizes follow the terminal's (settings.json "font_size", read live); headings keep
+// the proportions they had over the old fixed 15px body (34, 26, 21, 18, 16, 15).
+const BODY_PX = () => Number(settings().font_size) || 15;
+const HEAD = { h1: 34 / 15, h2: 26 / 15, h3: 21 / 15, h4: 18 / 15, h5: 16 / 15, h6: 1 };
+const SIZE = {
+  get body() { return BODY_PX(); },
+  get h1() { return Math.round(BODY_PX() * HEAD.h1); }, get h2() { return Math.round(BODY_PX() * HEAD.h2); },
+  get h3() { return Math.round(BODY_PX() * HEAD.h3); }, get h4() { return Math.round(BODY_PX() * HEAD.h4); },
+  get h5() { return Math.round(BODY_PX() * HEAD.h5); }, get h6() { return Math.round(BODY_PX() * HEAD.h6); },
+  // MathJax lays math out in ex, at half an em: this sets display math to the body text size.
+  get ex() { return BODY_PX() / 2; },
+};
 // The text column fills the pane's width (it used to stop at 960px); START_W is
 // only its width before the first layout measures it.
 const START_W = 960, PAD = 64, TOP = 28;
@@ -921,7 +930,7 @@ export default class Md extends View {
 
   figKey(tok) {
     const t = theme();
-    return fnv(JSON.stringify([isMath(tok) ? "m" : "d", tok.text, t.foreground, t.surface, settings().font_family, isMath(tok) ? MATH_EX : 1]));
+    return fnv(JSON.stringify([isMath(tok) ? "m" : "d", tok.text, t.foreground, t.surface, settings().font_family, isMath(tok) ? SIZE.ex : 1]));
   }
 
   // What figures are drawn with: a change (a theme switch) renders them again.
@@ -943,7 +952,7 @@ export default class Md extends View {
       else waiting.push([tok, key]);
       if (this.figs[key]?.path || this.figs[key]?.error || this.figs[key]?.pending) return;
       this.figs[key] = { pending: true };
-      jobs.push({ kind: isMath(tok) ? "math" : "mermaid", src: tok.text, out: `${root}/${key}.${isMath(tok) ? "svg" : "png"}`, color: t.foreground, exPx: MATH_EX, font,
+      jobs.push({ kind: isMath(tok) ? "math" : "mermaid", src: tok.text, out: `${root}/${key}.${isMath(tok) ? "svg" : "png"}`, color: t.foreground, exPx: SIZE.ex, font,
         colors: { fg: t.foreground, surface: t.surface, raised: t.raised, bg: t.background, blue: t.ansi4, purple: t.ansi5, dim: t.dim } });
     });
     if (!jobs.length) { for (const [tok, key] of waiting) tok.fig = key; return; }
@@ -1015,7 +1024,7 @@ export default class Md extends View {
       .child(div().px(12).pb(8).text_size(13).text_color(t.muted).child(tok.text));
   }
 
-  inline(id, md, ex = MATH_EX) {
+  inline(id, md, ex = SIZE.ex) {
     const pv = this.pvMode;   // a preview's links go nowhere (they'd move the viewer)
     const linked = inlineRoles(md, pv ? new Map() : this.labels);
     // TextView loads no local images, so text with formulas is laid out here
@@ -1152,7 +1161,7 @@ export default class Md extends View {
           // The heading's text is selectable, so only its arrow folds on a click (za still folds anywhere).
           .when(!pv, el => el.child(div().id(`fold-arrow-${i}`).cursor_pointer().w(14).ml(-24).flex_none().text_size(13).text_color(folded ? color : t.border)
             .on_click((_e, cx) => { this.toggleFold(i); cx.notify(); }).child(folded ? "▸" : "▾")))
-          .child(div().flex_1().min_w(0).child(this.inline(`${id}-h`, tok.text.replace(/\s*\n\s*/g, " ").replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2").replace(/^([-+*>#])/, "\\$1"), MATH_EX * SIZE[`h${tok.depth}`] / SIZE.body)))
+          .child(div().flex_1().min_w(0).child(this.inline(`${id}-h`, tok.text.replace(/\s*\n\s*/g, " ").replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2").replace(/^([-+*>#])/, "\\$1"), SIZE.ex * SIZE[`h${tok.depth}`] / SIZE.body)))
           .when(folded, el => el.child(div().flex_none().text_size(13).font_weight(400).text_color(t.dim).child(`${n} block${n === 1 ? "" : "s"} folded`)));
       }
       case "paragraph": {
