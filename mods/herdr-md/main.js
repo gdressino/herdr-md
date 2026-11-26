@@ -37,7 +37,9 @@ const BODY = () => settings().font_family || "Geist";
 const SIZE = { body: 15, h1: 34, h2: 26, h3: 21, h4: 18, h5: 16, h6: 15 };
 // MathJax lays math out in ex, at half an em: this sets display math to the body text size.
 const MATH_EX = SIZE.body / 2;
-const MAX_W = 960, PAD = 64, TOP = 28;
+// The text column fills the pane's width (it used to stop at 960px); START_W is
+// only its width before the first layout measures it.
+const START_W = 960, PAD = 64, TOP = 28;
 // The height assumed for a row not yet measured; a spacer() takes it too, so positions agree.
 const ROW_GUESS = 40;
 // Scroll animation, done natively by GPUI's transition on the content's `top`:
@@ -180,7 +182,7 @@ export default class Md extends View {
     this.file = props()?.file ?? null;
     this.blocks = []; this.error = null; this.codes = []; this.images = {}; this.figs = {}; this.videos = {}; this.videoList = []; this.born = Date.now() * 1e6; this.videoSeq = null; this.pendingVideo = null;
     this.noteAlpha = 1; this.typed = Infinity;
-    this.offset = 0; this.motion = 0; this.heights = []; this.loadGen = 0; this.shown = null; this.viewH = 0; this.contentH = 0; this.colW = MAX_W - PAD * 2;
+    this.offset = 0; this.motion = 0; this.heights = []; this.loadGen = 0; this.shown = null; this.viewH = 0; this.contentH = 0; this.colW = START_W - PAD * 2;
     this.notes = { highlights: [] }; this.seq = null; this.pendingFocus = null; this.aim = null;
     this.folded = new Set(); this.hidden = []; this.ord = [];
     this.labels = new Map(); this.anchors = new Map(); this.changed = new Set(); this.removed = new Map(); this.lastHashes = null;
@@ -2112,7 +2114,7 @@ export default class Md extends View {
           .transition("top", { duration: this.motion, easing: this.motion === GLIDE ? "ease-in-out" : "ease-out" })
           .on_size_change((size, cx) => { this.contentH = size.height / Z(); this.reaim(); cx.notify(); })
           .child(h_flex().w_full().justify_center()
-            .child(v_flex().id("md-col").w_full().max_w(MAX_W).px(PAD).pt(TOP).pb(80)
+            .child(v_flex().id("md-col").w_full().px(PAD).pt(TOP).pb(80)
               .on_size_change((size, cx) => { const w = Math.max(120, size.width / Z() - PAD * 2); if (Math.abs(w - this.colW) > 1) { this.colW = w; this.resizeVideos(); cx.notify(); } }).font_family(BODY()).text_size(SIZE.body).line_height(1.65)
               .when(Boolean(this.error), el => el.child(div().text_color(t.blocked).child(this.error)))
               .children(this.blocks.map((tok, i) => this.near[i] ? this.row(tok, i, t) : this.spacer(tok, i)))

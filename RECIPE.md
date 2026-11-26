@@ -13,7 +13,7 @@ on the person's PATH, since opening files and every agent feature go through it:
 
 ## What you see
 
-- A pane (opened with `pane.split {mod: "herdr-md", props: {file}}`) filling with the document on the theme's `background`, content column at most 960px wide, centered, 64px side padding, 28px top.
+- A pane (opened with `pane.split {mod: "herdr-md", props: {file}}`) filling with the document on the theme's `background`, content column as wide as the pane, 64px side padding, 28px top.
 - Body text in `settings().font_family` (the person's terminal font; Geist if unset) at 15px, line height 1.65. Headings bold: H1 34px `ansi4`, H2 26px `ansi5`, H3 21px `ansi6`, H4 18px `ansi2`, H5 16px `ansi3`, H6 15px `muted`; H1/H2 get a 1px `border` rule.
 - A gutter left of each block with its first source line number, 12px `dim`; the cursor block's number in `accent`, semibold. By default its color blinks between `accent` and `dim` (about 1s each); the digits never move or vanish.
 - Code blocks: rounded 8px `surface` card with a 28px header (language left, `copy` right) over a read-only `Editor` with syntax colors from `ansi1..6`, at most 40 lines tall.
