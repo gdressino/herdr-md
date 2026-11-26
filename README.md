@@ -3,9 +3,19 @@
 Finally, markdown and the terminal done right: a native markdown pane for the
 [Herdr](https://herdr.dev) desktop app, drawn in your theme next to your shell.
 
+> [!NOTE]
+> This is a fork of [ryanthedev/herdr-md](https://github.com/ryanthedev/herdr-md).
+> It adds:
+>
+> - **Linux support:** `file`, `xdg-open` and the freedesktop file manager stand
+>   in for `sips`, `open` and Finder; copy uses the app's clipboard.
+> - **A full-width column:** the text fills the pane instead of stopping at 960px.
+> - **Terminal-sized text:** body text follows your terminal's font size, and
+>   headings scale with it.
+
 > [!IMPORTANT]
-> herdr-md is a mod for the **Herdr desktop app** (the native macOS window). It
-> doesn't run in `herdr`, the terminal app and CLI.
+> herdr-md is a mod for the **Herdr desktop app** (the native window, on macOS and
+> Linux). It doesn't run in `herdr`, the terminal app and CLI.
 
 https://github.com/user-attachments/assets/0da11259-cf8d-490e-943c-72fb9807540d
 
